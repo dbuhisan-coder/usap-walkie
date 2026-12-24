@@ -5,8 +5,16 @@ on:
 permissions:
   contents: read
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Actions is working for this account"
   ipa:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-14, macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -25,5 +33,5 @@ jobs:
           zip -qry Usap.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: Usap-iPhone
+          name: Usap-iPhone-${{ matrix.mac }}
           path: Usap.ipa
