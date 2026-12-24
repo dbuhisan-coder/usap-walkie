@@ -12,7 +12,7 @@ protocol SessionListener: AnyObject {
 }
 
 /// One conversation between two phones. Runs entirely on the main run loop.
-/// Keep in step with android/src/ph/usap/core/Session.java, which documents the messages.
+/// Keep in step with android/src/ph/overover/core/Session.java, which documents the messages.
 final class Session: NSObject, StreamDelegate {
     private enum Kind: UInt8 { case hello = 1, start, audio, stop, ping, bye }
     private static let version: UInt8 = 1

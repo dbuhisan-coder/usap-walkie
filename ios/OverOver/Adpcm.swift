@@ -1,7 +1,7 @@
 import Foundation
 
 /// IMA ADPCM voice codec: 16 kHz mono, 4 bits per sample (64 kbit/s).
-/// Keep in step with android/src/ph/usap/core/Adpcm.java, which documents the packet layout.
+/// Keep in step with android/src/ph/overover/core/Adpcm.java, which documents the packet layout.
 struct Adpcm {
     static let rate = 16000.0
     static let frame = 640              // samples per packet = 40 ms

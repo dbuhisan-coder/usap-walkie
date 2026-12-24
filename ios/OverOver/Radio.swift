@@ -46,7 +46,7 @@ final class Radio: ObservableObject, SessionListener {
         AVAudioSession.sharedInstance().requestRecordPermission { ok in
             DispatchQueue.main.async {
                 guard ok else {
-                    self.goHome("Usap needs the microphone to work. Allow it in Settings.", settings: true)
+                    self.goHome("Over Over needs the microphone to work. Allow it in Settings.", settings: true)
                     return
                 }
                 self.rejoin = nil
@@ -59,7 +59,7 @@ final class Radio: ObservableObject, SessionListener {
         hangUp()
         asHost = true
         wait(.starting, why ?? "Waiting For The Other Phone",
-             "On the other phone, open Usap and tap Join A Channel. It will see “\(myName)”.")
+             "On the other phone, open Over Over and tap Join A Channel. It will see “\(myName)”.")
         host.start(name: myName)
     }
 
@@ -69,7 +69,7 @@ final class Radio: ObservableObject, SessionListener {
         if let who = rejoin {
             wait(.joining, "Connection Lost", "Move closer to \(who). Reconnecting by itself.")
         } else {
-            wait(.joining, "Looking For A Channel", "On the other phone, open Usap and tap Start A Channel.")
+            wait(.joining, "Looking For A Channel", "On the other phone, open Over Over and tap Start A Channel.")
         }
         let j = Joiner()
         joiner = j
@@ -170,7 +170,7 @@ final class Radio: ObservableObject, SessionListener {
     func sessionWrongVersion() {
         // Leave the session's own call stack before tearing it down.
         DispatchQueue.main.async {
-            self.goHome("The two phones have different versions of Usap. Install the same one on both.")
+            self.goHome("The two phones have different versions of Over Over. Install the same one on both.")
         }
     }
 

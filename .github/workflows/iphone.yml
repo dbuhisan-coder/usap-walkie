@@ -22,16 +22,16 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -version
-          xcodebuild -project ios/Usap.xcodeproj -target Usap -configuration Release -sdk iphoneos \
+          xcodebuild -project ios/OverOver.xcodeproj -target OverOver -configuration Release -sdk iphoneos \
             SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log | grep -E "error:|warning:|BUILD" || { grep -A5 "error:" build.log; exit 1; }
       - name: Package IPA
         run: |
           mkdir Payload
-          cp -R build/Release-iphoneos/Usap.app Payload/
-          plutil -p Payload/Usap.app/Info.plist
-          lipo -info Payload/Usap.app/Usap
-          zip -qry Usap.ipa Payload
+          cp -R build/Release-iphoneos/OverOver.app Payload/
+          plutil -p Payload/OverOver.app/Info.plist
+          lipo -info Payload/OverOver.app/OverOver
+          zip -qry Over-Over.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: Usap-iPhone-${{ matrix.mac }}
-          path: Usap.ipa
+          name: Over-Over-iPhone-${{ matrix.mac }}
+          path: Over-Over.ipa

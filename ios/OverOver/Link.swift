@@ -1,7 +1,7 @@
 import CoreBluetooth
 import Foundation
 
-/// What both phones agree on. Keep in step with android/src/ph/usap/Ble.java.
+/// What both phones agree on. Keep in step with android/src/ph/overover/Ble.java.
 enum Ble {
     static let service = CBUUID(string: "5B1E0A10-7C2F-4E63-9D57-A3C0B4D8E201")
     /// Read-only, uint16 LE: the L2CAP channel number to open.
@@ -16,7 +16,7 @@ enum Ble {
     static func problem(_ state: CBManagerState) -> String? {
         switch state {
         case .poweredOff: return "Turn on Bluetooth to use the walkie-talkie."
-        case .unauthorized: return "Usap needs Bluetooth. Allow it in Settings, under Apps, Usap."
+        case .unauthorized: return "Over Over needs Bluetooth. Allow it in Settings, under Apps, Over Over."
         case .unsupported: return "This iPhone does not have the Bluetooth this app needs."
         default: return nil
         }
