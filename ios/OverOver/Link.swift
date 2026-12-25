@@ -4,7 +4,7 @@ import Foundation
 /// What both phones agree on. Keep in step with android/src/ph/overover/Ble.java.
 enum Ble {
     static let service = CBUUID(string: "5B1E0A10-7C2F-4E63-9D57-A3C0B4D8E201")
-    /// Read-only, uint16 LE: the L2CAP channel number to open.
+    /// Read-only, uint16 LE L2CAP channel number to open, then the 8-byte id of our own channel.
     static let psm = CBUUID(string: "5B1E0A11-7C2F-4E63-9D57-A3C0B4D8E201")
 
     static func fitName(_ s: String) -> String {
@@ -31,15 +31,17 @@ final class Host: NSObject, CBPeripheralManagerDelegate {
 
     private var manager: CBPeripheralManager?
     private var name = ""
+    private var channelId: [UInt8] = []
     private var waiting = false
     private var serviceAdded = false
     private var channelNumber: CBL2CAPPSM?
 
-    func start(name: String) {
+    func start(name: String, channelId: [UInt8]) {
         self.name = name
+        self.channelId = channelId
         waiting = true
         if let m = manager { peripheralManagerDidUpdateState(m) }
-        else { manager = CBPeripheralManager(delegate: self, queue: .main) }
+        else { manager = CBPeripheralManager(delegate: self, queue: .main, options: [CBPeripheralManagerOptionShowPowerAlertKey: false]) }
     }
 
     func stop() {
@@ -104,7 +106,7 @@ final class Host: NSObject, CBPeripheralManagerDelegate {
             m.respond(to: request, withResult: .attributeNotFound)
             return
         }
-        let bytes = Data([UInt8(psm & 255), UInt8(psm >> 8)])
+        let bytes = Data([UInt8(psm & 255), UInt8(psm >> 8)] + channelId)
         guard request.offset <= bytes.count else {
             m.respond(to: request, withResult: .invalidOffset)
             return
@@ -137,8 +139,11 @@ final class Joiner: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     var onList: (([Found]) -> Void)?
     var onOpened: ((CBL2CAPChannel) -> Void)?
+    /// The phone we connected to runs a different channel.
+    var onStranger: (() -> Void)?
     var onFailed: ((String) -> Void)?
 
+    private var expect: [UInt8]?
     private var manager: CBCentralManager?
     private var phones: [Found] = []
     private var searching = false
@@ -151,7 +156,7 @@ final class Joiner: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         searching = true
         phones = []
         if let m = manager { centralManagerDidUpdateState(m) }
-        else { manager = CBCentralManager(delegate: self, queue: .main) }
+        else { manager = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false]) }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.prune() }
     }
@@ -177,10 +182,10 @@ final class Joiner: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private func prune() {
         guard searching else { return }
         let fresh = phones.filter { Date().timeIntervalSince($0.seen) < 10 }
-        if fresh.count != phones.count {
-            phones = fresh
-            onList?(phones)
-        }
+        // Repeated even without news, so a channel that skipped a phone can look at it again.
+        let changed = fresh.count != phones.count
+        phones = fresh
+        if changed || !phones.isEmpty { onList?(phones) }
     }
 
     func centralManagerDidUpdateState(_ m: CBCentralManager) {
@@ -212,8 +217,10 @@ final class Joiner: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         onList?(phones)
     }
 
-    func connect(_ found: Found) {
+    /// expect: the only channel to accept, or nil for any.
+    func connect(_ found: Found, expect: [UInt8]?) {
         guard searching, let m = manager else { return }
+        self.expect = expect
         searching = false
         m.stopScan()
         target = found.peripheral
@@ -267,6 +274,11 @@ final class Joiner: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             return
         }
         let b = [UInt8](v)
+        if let want = expect, Array(b.dropFirst(2)) != want {
+            stop()
+            onStranger?()
+            return
+        }
         p.openL2CAPChannel(CBL2CAPPSM(UInt16(b[0]) | UInt16(b[1]) << 8))
     }
 

@@ -94,7 +94,17 @@ final class Speaker {
     }
 
     func end() {
-        schedule(Speaker.beep)
+        say(Speaker.over)
+    }
+
+    /// A short sound, so a phone in a pocket still tells its owner.
+    func cue(backTogether: Bool) { say(backTogether ? Speaker.back : Speaker.lost) }
+
+    /// Running, even silently, is what lets iOS keep the app awake with the screen off.
+    func keepAlive() { _ = wake() }
+
+    private func say(_ tone: [Int16]) {
+        schedule(tone)
         if !rolling { roll() }
     }
 
@@ -146,12 +156,19 @@ final class Speaker {
         }
     }
 
-    private static let beep: [Int16] = {
-        let n = Int(Adpcm.rate) * 11 / 100
-        return (0..<n).map { i in
-            let fade = min(1, Double(min(i, n - i)) / 160)
-            let hz = i < n / 2 ? 1180.0 : 880.0
-            return Int16(5200 * fade * sin(2 * .pi * hz * Double(i) / Adpcm.rate))
+    private static let over = tones([1180, 880], each: 0.055)
+    private static let lost = tones([620, 460, 340], each: 0.11)
+    private static let back = tones([660, 880, 1180], each: 0.11)
+
+    private static func tones(_ hz: [Double], each: Double) -> [Int16] {
+        let part = Int(Adpcm.rate * each)
+        let n = part * hz.count
+        var out = [Int16](repeating: 0, count: n)
+        for i in 0..<n {
+            let fade = min(1.0, Double(min(i, n - i)) / 160.0)
+            let angle = 2.0 * Double.pi * hz[i / part] * Double(i) / Adpcm.rate
+            out[i] = Int16(5200.0 * fade * sin(angle))
         }
-    }()
+        return out
+    }
 }

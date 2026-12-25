@@ -18,7 +18,7 @@ struct OverOverApp: App {
 }
 
 /// The look: bright toy colors, one thick dark outline, chunky buttons. Same values in android Toy.java.
-/// The background color is the status: yellow ready, coral talking, teal listening.
+/// The background color is the status: yellow ready, coral talking, teal listening, sky while getting back together.
 private enum Toy {
     static let ink = Color(red: 0.106, green: 0.137, blue: 0.251)
     static let yellow = Color(red: 1, green: 0.851, blue: 0.353)
@@ -36,7 +36,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
 
     private var back: Color {
-        guard radio.screen == .talk else { return Toy.sky }
+        guard radio.screen == .talk, !radio.lost else { return Toy.sky }
         return radio.talking ? Toy.coral : radio.listening ? Toy.teal : Toy.yellow
     }
 
@@ -119,10 +119,26 @@ private struct HomeView: View {
 private struct WaitingView: View {
     @ObservedObject var radio: Radio
 
+    private var title: String {
+        switch radio.screen {
+        case .starting: return "Waiting For The Other Phone"
+        case .joining: return "Looking For A Channel"
+        default: return "Connecting"
+        }
+    }
+
+    private var hint: String {
+        switch radio.screen {
+        case .starting: return "On the other phone, open Over Over and tap Join A Channel. It will see “\(radio.myName)”."
+        case .joining: return "On the other phone, open Over Over and tap Start A Channel."
+        default: return "Joining \(radio.peer)."
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(radio.title).font(Toy.bold(34)).accessibilityAddTraits(.isHeader)
-            Text(radio.hint).font(Toy.medium(18)).padding(.top, 10)
+            Text(title).font(Toy.bold(34)).accessibilityAddTraits(.isHeader)
+            Text(hint).font(Toy.medium(18)).padding(.top, 10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(radio.phones) { f in
@@ -135,7 +151,7 @@ private struct WaitingView: View {
                 .padding(.top, 20)
                 .padding(.horizontal, 2)
             }
-            Button("Cancel") { radio.goHome() }.buttonStyle(Block(color: .white))
+            Button("Cancel") { radio.leave() }.buttonStyle(Block(color: .white))
         }
         .foregroundColor(Toy.ink)
         .padding(24)
@@ -145,10 +161,12 @@ private struct WaitingView: View {
 private struct TalkView: View {
     @ObservedObject var radio: Radio
     @GestureState private var holding = false
+    @State private var sure = false
 
     init(radio: Radio) { self.radio = radio }
 
     private var status: String {
+        if radio.lost { return radio.trouble ?? "Reconnecting by itself. Move closer to \(radio.peer)." }
         if radio.micBusy { return "The microphone is in use by another app." }
         if radio.talking { return "You are talking. Let go to listen." }
         return radio.listening ? "Talking to you now" : "Hold the button to talk"
@@ -160,7 +178,10 @@ private struct TalkView: View {
             Text(status).font(Toy.medium(20)).padding(.top, 2)
             GeometryReader { g in
                 let side = min(g.size.width, g.size.height)
-                Face(level: radio.level, talking: radio.talking, listening: radio.listening)
+                Group {
+                    if radio.lost { AwayFace() }
+                    else { Face(level: radio.level, talking: radio.talking, listening: radio.listening, away: false) }
+                }
                     .frame(width: side, height: side)
                     .animation(.easeOut(duration: 0.1), value: radio.level)
                     .contentShape(Circle())
@@ -172,7 +193,16 @@ private struct TalkView: View {
                     .frame(width: g.size.width, height: g.size.height)
             }
             .padding(.vertical, 16)
-            Button("Leave Channel") { radio.goHome() }.buttonStyle(Block(color: .white))
+            // One stray tap in a pocket must not end the conversation.
+            Button(sure ? "Tap Again To Leave" : "Leave Channel") {
+                if sure {
+                    radio.leave()
+                } else {
+                    sure = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { sure = false }
+                }
+            }
+            .buttonStyle(Block(color: .white))
         }
         .foregroundColor(Toy.ink)
         .padding(24)
@@ -183,12 +213,25 @@ private struct TalkView: View {
     }
 }
 
+/// While the other phone is away the ring breathes slowly, to show that the app is still looking.
+private struct AwayFace: View {
+    @State private var ring: CGFloat = 0
+
+    var body: some View {
+        Face(level: ring, talking: false, listening: false, away: true)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { ring = 1 }
+            }
+    }
+}
+
 /// The talk button: a round toy face whose mouth and ring follow the voice level.
 /// Drawn on a grid where the face has a radius of 100. The Android app and demo use the same numbers.
 private struct Face: View, Animatable {
     var level: CGFloat
     let talking: Bool
     let listening: Bool
+    let away: Bool
 
     var animatableData: CGFloat {
         get { level }
@@ -206,7 +249,7 @@ private struct Face: View, Animatable {
             }
             c.fill(oval(0, 7, 96, 96), with: .color(Toy.ink))
             c.translateBy(x: 0, y: talking ? 4 : -5)
-            let skin: Color = talking ? Toy.yellow : listening ? Toy.sky : Toy.pink
+            let skin: Color = talking ? Toy.yellow : listening ? Toy.sky : away ? .white : Toy.pink
             c.fill(oval(0, 0, 96, 96), with: .color(skin))
             c.stroke(oval(0, 0, 92.5, 92.5), with: .color(Toy.ink), lineWidth: 7)
             var shine = Path()
@@ -229,6 +272,8 @@ private struct Face: View, Animatable {
                 let h = 9 + 22 * level
                 c.fill(oval(0, 30, 21, h), with: .color(Toy.ink))
                 c.fill(oval(0, 30 + h * 0.5, 11, h * 0.36), with: .color(Toy.coral))
+            } else if away {
+                c.stroke(curve(-14, 30, 0, 18, 14, 30), with: .color(Toy.ink), style: line)
             } else {
                 c.stroke(curve(-20, 14, 0, 40, 20, 14), with: .color(Toy.ink), style: line)
             }

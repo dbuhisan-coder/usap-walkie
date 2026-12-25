@@ -1,7 +1,10 @@
 import Foundation
 
 protocol SessionListener: AnyObject {
-    func sessionReady(peerName: String)
+    /// The other phone said hello. Call refuse() if it does not belong here.
+    func sessionHello(channelId: [UInt8], phoneId: [UInt8], peerName: String)
+    /// This channel already has two people.
+    func sessionRefused()
     func sessionPeerTalk(_ on: Bool)
     func sessionAudio(_ pcm: [Int16])
     /// Our turn ended without the user letting go.
@@ -14,8 +17,8 @@ protocol SessionListener: AnyObject {
 /// One conversation between two phones. Runs entirely on the main run loop.
 /// Keep in step with android/src/ph/overover/core/Session.java, which documents the messages.
 final class Session: NSObject, StreamDelegate {
-    private enum Kind: UInt8 { case hello = 1, start, audio, stop, ping, bye }
-    private static let version: UInt8 = 1
+    private enum Kind: UInt8 { case hello = 1, start, audio, stop, ping, bye, full }
+    private static let version: UInt8 = 2
     private static let mark: UInt8 = 0xA5
     private static let maxQueuedAudio = 25   // 1 second
 
@@ -23,6 +26,7 @@ final class Session: NSObject, StreamDelegate {
     private let output: OutputStream
     private let link: AnyObject     // keeps the Bluetooth channel alive
     private let host: Bool
+    private let channelId: [UInt8], phoneId: [UInt8]    // 8 bytes each
     private let name: String
     private weak var listener: SessionListener?
 
@@ -34,11 +38,14 @@ final class Session: NSObject, StreamDelegate {
     private var talkSince = Date(), lastAudio = Date(), lastReceived = Date(), lastSent = Date()
     private var watch: Timer?
 
-    init(input: InputStream, output: OutputStream, link: AnyObject, host: Bool, name: String, listener: SessionListener) {
+    init(input: InputStream, output: OutputStream, link: AnyObject, host: Bool,
+         channelId: [UInt8], phoneId: [UInt8], name: String, listener: SessionListener) {
         self.input = input
         self.output = output
         self.link = link
         self.host = host
+        self.channelId = channelId
+        self.phoneId = phoneId
         self.name = name
         self.listener = listener
     }
@@ -50,7 +57,7 @@ final class Session: NSObject, StreamDelegate {
             s.schedule(in: .main, forMode: .common)
             s.open()
         }
-        send(.hello, [Session.version] + Array(name.utf8))
+        send(.hello, [Session.version] + channelId + phoneId + Array(name.utf8))
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         watch = t
@@ -83,12 +90,17 @@ final class Session: NSObject, StreamDelegate {
     }
 
     /// User tapped Leave: tell the other phone, then hang up. No sessionClosed follows.
-    func leave() {
+    func leave() { say(.bye) }
+
+    /// Turns away a phone that does not belong to this channel. No sessionClosed follows.
+    func refuse() { say(.full) }
+
+    private func say(_ last: Kind) {
         guard !closed else { return }
         closed = true
         watch?.invalidate()
         queue = sent > 0 ? Array(queue.prefix(1)) : []
-        send(.bye)
+        send(last)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.closeStreams() }
     }
 
@@ -152,12 +164,13 @@ final class Session: NSObject, StreamDelegate {
     private func receive(_ kind: Kind, _ p: [UInt8]) {
         switch kind {
         case .hello where !ready:
-            guard let v = p.first, v == Session.version else {
+            guard p.count >= 17, p[0] == Session.version else {
                 listener?.sessionWrongVersion()
                 return
             }
             ready = true
-            listener?.sessionReady(peerName: String(decoding: p.dropFirst(), as: UTF8.self))
+            listener?.sessionHello(channelId: Array(p[1..<9]), phoneId: Array(p[9..<17]),
+                                   peerName: String(decoding: p[17...], as: UTF8.self))
         case .start:
             if talking {
                 if host { return }
@@ -173,6 +186,8 @@ final class Session: NSObject, StreamDelegate {
         case .stop where peerTalking:
             peerTalking = false
             listener?.sessionPeerTalk(false)
+        case .full:
+            listener?.sessionRefused()
         case .bye:
             finish(peerLeft: true)
         default:
@@ -183,7 +198,7 @@ final class Session: NSObject, StreamDelegate {
     private func tick() {
         guard !closed else { return }
         let now = Date()
-        if now.timeIntervalSince(lastReceived) > 8 {
+        if now.timeIntervalSince(lastReceived) > 10 {
             finish(peerLeft: false)
             return
         }
