@@ -74,7 +74,7 @@ private struct HomeView: View {
                     Image("Hero").resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 170)
                         .accessibilityHidden(true)
                     Text("Over Over").font(Toy.bold(50)).accessibilityAddTraits(.isHeader)
-                    Text("Talk phone to phone over Bluetooth. No signal, no load, no Wi-Fi.")
+                    Text("Talk phone to phone over Bluetooth and Wi-Fi. No signal, no load, no internet.")
                         .font(Toy.medium(17)).padding(.top, 2)
                     if let notice = radio.notice {
                         Text(notice)
@@ -97,7 +97,7 @@ private struct HomeView: View {
                         .textInputAutocapitalization(.words).disableAutocorrection(true)
                         .frame(minHeight: 32).padding(.horizontal, 16).padding(.vertical, 10)
                         .background(Card(color: .white)).padding(.top, 6)
-                    Text("One phone starts. The other joins.").font(Toy.medium(17)).padding(.top, 18)
+                    Text("Turn on Bluetooth and Wi-Fi. One phone starts, the other joins.").font(Toy.medium(17)).padding(.top, 18)
                     Button("Start A Channel") { go(true) }
                         .buttonStyle(Block(color: Toy.pink)).padding(.top, 8)
                     Button("Join A Channel") { go(false) }
@@ -176,6 +176,11 @@ private struct TalkView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(radio.peer).font(Toy.bold(38)).accessibilityAddTraits(.isHeader)
             Text(status).font(Toy.medium(20)).padding(.top, 2)
+            HStack(spacing: 8) {
+                Sign(name: "Bluetooth", live: radio.bluetooth != nil, otherwise: "Looking")
+                Sign(name: "Wi-Fi", live: radio.wifi != nil, otherwise: radio.hasWifi ? "Not Shared" : "Off")
+            }
+            .padding(.top, 14)
             GeometryReader { g in
                 let side = min(g.size.width, g.size.height)
                 Group {
@@ -289,6 +294,24 @@ private struct Face: View, Animatable {
         p.move(to: CGPoint(x: x0, y: y0))
         p.addQuadCurve(to: CGPoint(x: x2, y: y2), control: CGPoint(x: x1, y: y1))
         return p
+    }
+}
+
+/// Shows which links are carrying the voice right now.
+private struct Sign: View {
+    let name: String
+    let live: Bool
+    let otherwise: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(name)
+            Text(live ? "Connected" : otherwise)
+        }
+        .font(Toy.medium(15))
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(Card(color: live ? .white : .clear))
+        .accessibilityElement(children: .combine)
     }
 }
 
